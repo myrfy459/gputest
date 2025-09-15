@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GPU Stress Test — WebGL Particles</title>
+  <style>
+    html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;font-family:sans-serif;color:white}
+    #info{position:fixed;top:10px;left:10px;background:rgba(0,0,0,0.5);padding:10px;border-radius:8px;font-size:14px;z-index:10}
+    #controls{position:fixed;top:60px;left:10px;background:rgba(0,0,0,0.5);padding:10px;border-radius:8px;font-size:14px;z-index:10}
+    input[type=range]{width:300px}
+  </style>
+</head>
+<body>
+  <div id="info">GPU Stress Test — WebGL Particles</div>
+  <div id="controls">
+    Jumlah Partikel: <span id="countLabel"></span><br>
+    <input type="range" id="particleSlider" min="5000000" max="100000000" step="5000000" value="20000000">
+  </div>
+  <canvas id="glcanvas"></canvas>
+<script>
+const canvas=document.getElementById("glcanvas");
+canvas.width=innerWidth;canvas.height=innerHeight;
+const gl=canvas.getContext("webgl");
+if(!gl){alert("WebGL tidak tersedia");}
+
+const vs=`
+attribute vec2 aPos;
+attribute vec3 aColor;
+varying vec3 vColor;
+uniform float uTime;
+void main(){
+  float angle=uTime*0.1+aPos.x*10.0;
+  float radius=0.5+0.5*sin(uTime*0.001+aPos.y*20.0);
+  vec2 pos=aPos+radius*vec2(cos(angle),sin(angle))*0.2;
+  gl_Position=vec4(pos,0,1);
+  gl_PointSize=1.0;
+  vColor=aColor;
+}`;
+
+const fs=`
+precision mediump float;
+varying vec3 vColor;
+void main(){
+  gl_FragColor=vec4(vColor,1.0);
+}`;
+
+function compile(src,type){
+  const sh=gl.createShader(type);
+  gl.shaderSource(sh,src);
+  gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+const prog=gl.createProgram();
+gl.attachShader(prog,compile(vs,gl.VERTEX_SHADER));
+gl.attachShader(prog,compile(fs,gl.FRAGMENT_SHADER));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+let positions,colors,n;
+let posBuffer,colBuffer;
+
+function generateParticles(count){
+  n=count;
+  positions=new Float32Array(n*2);
+  colors=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    positions[i*2]=(Math.random()*2-1);
+    positions[i*2+1]=(Math.random()*2-1);
+    colors[i*3]=Math.random();
+    colors[i*3+1]=Math.random();
+    colors[i*3+2]=Math.random();
+  }
+  // posisi
+  posBuffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,posBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER,positions,gl.STATIC_DRAW);
+  const posAttrib=gl.getAttribLocation(prog,"aPos");
+  gl.enableVertexAttribArray(posAttrib);
+  gl.vertexAttribPointer(posAttrib,2,gl.FLOAT,false,0,0);
+  // warna
+  colBuffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,colBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER,colors,gl.STATIC_DRAW);
+  const colAttrib=gl.getAttribLocation(prog,"aColor");
+  gl.enableVertexAttribArray(colAttrib);
+  gl.vertexAttribPointer(colAttrib,3,gl.FLOAT,false,0,0);
+}
+
+generateParticles(20000000);
+
+const uTime=gl.getUniformLocation(prog,"uTime");
+let start=performance.now();
+function render(){
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  let t=performance.now()-start;
+  gl.uniform1f(uTime,t);
+  gl.drawArrays(gl.POINTS,0,n);
+  requestAnimationFrame(render);
+}
+render();
+
+// slider kontrol
+const slider=document.getElementById("particleSlider");
+const label=document.getElementById("countLabel");
+label.textContent=slider.value;
+slider.addEventListener("input",()=>{
+  label.textContent=slider.value;
+  generateParticles(parseInt(slider.value));
+});
+</script>
+</body>
+</html>
